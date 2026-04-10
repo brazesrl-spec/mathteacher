@@ -5,6 +5,7 @@ import { useState, useRef } from "react";
 interface Step {
   rule: string;
   general_rule?: string;
+  substitution?: string;
   formula: string;
   explain: string;
 }
@@ -435,6 +436,20 @@ export default function Home() {
                 {step.general_rule && (
                   <div className="text-xs text-gray-400 italic border-b border-gray-100 pb-2 mb-3">
                     Règle : {step.general_rule}
+                  </div>
+                )}
+
+                {/* Substitution */}
+                {step.substitution && (
+                  <div className="bg-[#f5f3ff] border-l-[3px] border-[#7c3aed] rounded-md px-3 py-2 my-2">
+                    <div className="text-xs font-sans font-medium text-[#7c3aed] mb-1">
+                      On pose :
+                    </div>
+                    <div className="font-mono text-[13px] text-[#5b21b6] leading-relaxed">
+                      {step.substitution.split("\n").map((line, j) => (
+                        <div key={j}>{line}</div>
+                      ))}
+                    </div>
                   </div>
                 )}
 
