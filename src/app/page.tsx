@@ -4,6 +4,7 @@ import { useState, useRef } from "react";
 
 interface Step {
   rule: string;
+  general_rule?: string;
   formula: string;
   explain: string;
 }
@@ -100,7 +101,10 @@ export default function Home() {
   const [visibleSteps, setVisibleSteps] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [ocrLoading, setOcrLoading] = useState(false);
+  const [ocrFunctions, setOcrFunctions] = useState<string[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
 
   function insert(text: string) {
     const el = inputRef.current;
@@ -143,6 +147,7 @@ export default function Home() {
     setError("");
     setData(null);
     setVisibleSteps(0);
+    setOcrFunctions([]);
 
     try {
       const res = await fetch("/api/derive", {
@@ -161,6 +166,51 @@ export default function Home() {
     }
   };
 
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    // Reset file input so same file can be re-selected
+    e.target.value = "";
+
+    if (file.size > 5 * 1024 * 1024) {
+      setError("Fichier trop volumineux (max 5 MB).");
+      return;
+    }
+
+    setOcrLoading(true);
+    setError("");
+    setOcrFunctions([]);
+    setData(null);
+
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+
+      const res = await fetch("/api/ocr", {
+        method: "POST",
+        body: formData,
+      });
+      if (!res.ok) throw new Error("Erreur serveur");
+      const json = await res.json();
+      if (json.error) throw new Error(json.error);
+
+      const fns: string[] = json.functions || [];
+      if (fns.length === 0) {
+        setError("Aucune fonction trouvée. Essaie de saisir manuellement.");
+      } else if (fns.length === 1) {
+        setFunc(fns[0]);
+        inputRef.current?.focus();
+      } else {
+        setOcrFunctions(fns);
+      }
+    } catch {
+      setError("Impossible de lire l'exercice, saisis manuellement.");
+    } finally {
+      setOcrLoading(false);
+    }
+  };
+
   const allStepsVisible = data ? visibleSteps >= data.steps.length : false;
 
   return (
@@ -170,9 +220,9 @@ export default function Home() {
         Dérivées — Exercices
       </h1>
 
-      {/* Input field */}
+      {/* Input field + photo button */}
       <div className="mb-3">
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2">
           <label className="text-lg font-semibold text-gray-700 shrink-0">
             f(x) =
           </label>
@@ -187,8 +237,65 @@ export default function Home() {
             placeholder="ex: 3x^2 + 5x - 7"
             className="w-full border border-gray-300 rounded-lg px-4 py-3 font-mono text-lg focus:outline-none focus:ring-2 focus:ring-violet-500"
           />
+          <button
+            type="button"
+            onClick={() => fileRef.current?.click()}
+            disabled={ocrLoading}
+            className="shrink-0 bg-gray-100 border border-gray-300 rounded-lg px-3 py-3 hover:bg-gray-200 active:bg-gray-300 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+            title="Photo / PDF"
+          >
+            {ocrLoading ? (
+              <svg className="animate-spin h-5 w-5 text-gray-500" viewBox="0 0 24 24">
+                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" />
+                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+              </svg>
+            ) : (
+              <span className="text-base">📷</span>
+            )}
+          </button>
+          <input
+            ref={fileRef}
+            type="file"
+            accept="image/*,application/pdf"
+            capture="environment"
+            onChange={handleFileUpload}
+            className="hidden"
+          />
         </div>
+        {ocrLoading && (
+          <div className="mt-2 text-sm text-gray-500 flex items-center gap-2">
+            <svg className="animate-spin h-4 w-4" viewBox="0 0 24 24">
+              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" />
+              <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+            </svg>
+            Lecture en cours…
+          </div>
+        )}
       </div>
+
+      {/* OCR multiple functions choice */}
+      {ocrFunctions.length > 1 && (
+        <div className="mb-4 p-3 bg-violet-50 border border-violet-200 rounded-xl">
+          <div className="text-sm text-violet-700 font-medium mb-2">
+            Plusieurs fonctions détectées — choisis-en une :
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {ocrFunctions.map((fn, i) => (
+              <button
+                key={i}
+                onClick={() => {
+                  setFunc(fn);
+                  setOcrFunctions([]);
+                  inputRef.current?.focus();
+                }}
+                className="px-3 py-1.5 font-mono text-sm bg-white border border-violet-300 rounded-lg hover:bg-violet-100 transition-colors cursor-pointer"
+              >
+                {fn}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Math Keyboard */}
       <div className="mb-4 space-y-1.5">
@@ -272,38 +379,58 @@ export default function Home() {
       {/* Steps */}
       {data && (
         <div className="mb-6">
-          <div className="text-sm text-gray-500 font-mono mb-3">
+          <div className="text-sm text-gray-500 font-mono mb-4">
             {data.func}
           </div>
 
-          {data.steps.slice(0, visibleSteps).map((step, i) => (
-            <div
-              key={i}
-              className="animate-fade-in bg-white border border-gray-200 rounded-xl p-4 mb-3 shadow-sm"
-            >
-              <div className="flex items-start gap-3">
-                <span className="shrink-0 px-2.5 py-0.5 bg-violet-100 text-violet-700 text-xs font-semibold rounded-full">
+          <div className="space-y-3">
+            {data.steps.slice(0, visibleSteps).map((step, i) => (
+              <div
+                key={i}
+                className="animate-fade-in bg-white border border-gray-200 rounded-xl p-5 shadow-sm"
+              >
+                {/* Badge */}
+                <span className="inline-block px-2.5 py-0.5 bg-violet-100 text-violet-800 text-xs font-semibold rounded-full mb-3">
                   {step.rule}
                 </span>
-                <div className="min-w-0">
-                  <div className="font-mono text-sm break-all">{step.formula}</div>
-                  <div className="text-gray-500 text-sm mt-1">{step.explain}</div>
+
+                {/* General rule */}
+                {step.general_rule && (
+                  <div className="text-xs text-gray-400 italic border-b border-gray-100 pb-2 mb-3">
+                    Règle : {step.general_rule}
+                  </div>
+                )}
+
+                {/* Formula application */}
+                <div className="font-mono text-base text-gray-900 font-medium leading-[1.8] tracking-[0.01em]">
+                  {step.formula.split("=").map((part, j, arr) => (
+                    <div key={j} className={j > 0 ? "pl-4" : ""}>
+                      {j > 0 && "= "}
+                      {part.trim()}
+                      {j < arr.length - 1 ? "" : ""}
+                    </div>
+                  ))}
+                </div>
+
+                {/* Explanation */}
+                <div className="text-sm text-gray-500 mt-3 border-l-[3px] border-gray-200 pl-3 leading-relaxed">
+                  {step.explain}
                 </div>
               </div>
-            </div>
-          ))}
+            ))}
+          </div>
 
           {!allStepsVisible && (
             <button
               onClick={() => setVisibleSteps((v) => v + 1)}
-              className="w-full py-2.5 border-2 border-dashed border-violet-300 text-violet-600 font-medium rounded-xl hover:bg-violet-50 transition-colors"
+              className="w-full py-2.5 border-2 border-dashed border-violet-300 text-violet-600 font-medium rounded-xl hover:bg-violet-50 transition-colors mt-3"
             >
               Étape suivante ({visibleSteps + 1}/{data.steps.length})
             </button>
           )}
 
           {allStepsVisible && (
-            <div className="animate-fade-in bg-green-50 border border-green-300 rounded-xl p-4 mt-3">
+            <div className="animate-fade-in bg-green-50 border border-green-300 rounded-xl p-5 mt-3">
               <div className="text-green-800 font-bold text-lg font-mono">
                 {data.result}
               </div>
@@ -333,7 +460,7 @@ export default function Home() {
         </div>
       </details>
 
-      {/* Formula reference — collapsible */}
+      {/* Formula reference */}
       <details className="mb-8">
         <summary className="cursor-pointer text-sm font-medium text-gray-500 hover:text-gray-700">
           Rappel des formules

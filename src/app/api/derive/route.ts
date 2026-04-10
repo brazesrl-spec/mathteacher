@@ -12,12 +12,20 @@ L'élève écrit les fonctions en notation informatique :
 Les fractions sont écrites (numérateur)/(dénominateur).
 Interprète toujours x2 ou 2x comme 2*x (multiplication implicite).
 
+Pour chaque étape, fournis aussi general_rule : la formule abstraite de la règle utilisée
+(ex: (xⁿ)' = n·xⁿ⁻¹, (fg)' = f'g + fg', (f∘g)' = f'(g)·g', etc.)
+
 Réponds UNIQUEMENT en JSON valide sans backticks ni texte autour.
 Le JSON doit avoir cette structure :
 {
   "func": "f(x) = ...",
   "steps": [
-    { "rule": "nom règle", "formula": "formule", "explain": "explication en français" }
+    {
+      "rule": "nom règle",
+      "general_rule": "formule abstraite de la règle",
+      "formula": "application de la règle au cas concret",
+      "explain": "explication en français"
+    }
   ],
   "result": "f'(x) = ..."
 }`;
