@@ -1,101 +1,357 @@
-import Image from "next/image";
+"use client";
+
+import { useState, useRef } from "react";
+
+interface Step {
+  rule: string;
+  formula: string;
+  explain: string;
+}
+
+interface DeriveResult {
+  func: string;
+  steps: Step[];
+  result: string;
+}
+
+const KEYBOARD_ROWS = [
+  {
+    label: "Fonctions",
+    keys: [
+      { display: "ln(", insert: "ln(" },
+      { display: "log(", insert: "log(" },
+      { display: "sin(", insert: "sin(" },
+      { display: "cos(", insert: "cos(" },
+      { display: "tan(", insert: "tan(" },
+      { display: "sqrt(", insert: "sqrt(" },
+    ],
+  },
+  {
+    label: "Structure",
+    keys: [
+      { display: "xⁿ", insert: "^" },
+      { display: "EXP", insert: "^" },
+      { display: "(", insert: "(" },
+      { display: ")", insert: ")" },
+      { display: "/", insert: "/" },
+      { display: "·", insert: "*" },
+    ],
+  },
+  {
+    label: "Constantes",
+    keys: [
+      { display: "x", insert: "x" },
+      { display: "π", insert: "pi" },
+      { display: "e", insert: "e" },
+      { display: "²", insert: "^2" },
+      { display: "³", insert: "^3" },
+    ],
+  },
+];
+
+const EXAMPLES = [
+  { label: "x^2", value: "x^2" },
+  { label: "x^(n+1)", value: "x^(n+1)" },
+  { label: "1/x", value: "1/x" },
+  { label: "(x+1)/(x-2)", value: "(x+1)/(x-2)" },
+  { label: "sqrt(x)", value: "sqrt(x)" },
+  { label: "sqrt(x^3)", value: "sqrt(x^3)" },
+  { label: "sin(x)", value: "sin(x)" },
+  { label: "cos(2x)", value: "cos(2*x)" },
+  { label: "tan(x^2)", value: "tan(x^2)" },
+  { label: "ln(x)", value: "ln(x)" },
+  { label: "log(x)", value: "log(x)" },
+  { label: "log(x^2+1)", value: "log(x^2+1)" },
+  { label: "3x^2+sin(x)", value: "3*x^2+sin(x)" },
+  { label: "(2x+1)^3", value: "(2*x+1)^3" },
+  { label: "ln(x)/x", value: "ln(x)/x" },
+  { label: "x^2*cos(x)", value: "x^2*cos(x)" },
+];
+
+const FORMULAS = [
+  { rule: "Constante", formula: "c → 0" },
+  { rule: "Puissance", formula: "xⁿ → nxⁿ⁻¹" },
+  { rule: "Linéarité", formula: "(af+bg)' = af'+bg'" },
+  { rule: "Produit", formula: "(fg)' = f'g+fg'" },
+  { rule: "Chaîne", formula: "(f∘g)' = f'(g)·g'" },
+  { rule: "sin x", formula: "→ cos x" },
+  { rule: "cos x", formula: "→ −sin x" },
+  { rule: "ln x", formula: "→ 1/x" },
+];
+
+function formatFormula(raw: string): string {
+  let s = raw;
+  s = s.replace(/\*/g, " · ");
+  s = s.replace(/\^(\d)/g, (_, d: string) => {
+    const supers: Record<string, string> = {
+      "0": "⁰", "1": "¹", "2": "²", "3": "³",
+      "4": "⁴", "5": "⁵", "6": "⁶", "7": "⁷",
+      "8": "⁸", "9": "⁹",
+    };
+    return supers[d] || `^${d}`;
+  });
+  s = s.replace(/sqrt\(/g, "√(");
+  return s;
+}
 
 export default function Home() {
-  return (
-    <div className="grid grid-rows-[20px_1fr_20px] items-center justify-items-center min-h-screen p-8 pb-20 gap-16 sm:p-20 font-[family-name:var(--font-geist-sans)]">
-      <main className="flex flex-col gap-8 row-start-2 items-center sm:items-start">
-        <Image
-          className="dark:invert"
-          src="https://nextjs.org/icons/next.svg"
-          alt="Next.js logo"
-          width={180}
-          height={38}
-          priority
-        />
-        <ol className="list-inside list-decimal text-sm text-center sm:text-left font-[family-name:var(--font-geist-mono)]">
-          <li className="mb-2">
-            Get started by editing{" "}
-            <code className="bg-black/[.05] dark:bg-white/[.06] px-1 py-0.5 rounded font-semibold">
-              src/app/page.tsx
-            </code>
-            .
-          </li>
-          <li>Save and see your changes instantly.</li>
-        </ol>
+  const [func, setFunc] = useState("");
+  const [data, setData] = useState<DeriveResult | null>(null);
+  const [visibleSteps, setVisibleSteps] = useState(0);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const inputRef = useRef<HTMLInputElement>(null);
 
-        <div className="flex gap-4 items-center flex-col sm:flex-row">
-          <a
-            className="rounded-full border border-solid border-transparent transition-colors flex items-center justify-center bg-foreground text-background gap-2 hover:bg-[#383838] dark:hover:bg-[#ccc] text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="https://nextjs.org/icons/vercel.svg"
-              alt="Vercel logomark"
-              width={20}
-              height={20}
-            />
-            Deploy now
-          </a>
-          <a
-            className="rounded-full border border-solid border-black/[.08] dark:border-white/[.145] transition-colors flex items-center justify-center hover:bg-[#f2f2f2] dark:hover:bg-[#1a1a1a] hover:border-transparent text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5 sm:min-w-44"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Read our docs
-          </a>
+  function insert(text: string) {
+    const el = inputRef.current;
+    if (!el) return;
+    const start = el.selectionStart ?? el.value.length;
+    const end = el.selectionEnd ?? el.value.length;
+    const newVal = el.value.slice(0, start) + text + el.value.slice(end);
+    setFunc(newVal);
+    setTimeout(() => {
+      el.focus();
+      el.setSelectionRange(start + text.length, start + text.length);
+    }, 0);
+  }
+
+  function handleBackspace() {
+    const el = inputRef.current;
+    if (!el) return;
+    const start = el.selectionStart ?? el.value.length;
+    const end = el.selectionEnd ?? el.value.length;
+    if (start !== end) {
+      const newVal = el.value.slice(0, start) + el.value.slice(end);
+      setFunc(newVal);
+      setTimeout(() => {
+        el.focus();
+        el.setSelectionRange(start, start);
+      }, 0);
+    } else if (start > 0) {
+      const newVal = el.value.slice(0, start - 1) + el.value.slice(start);
+      setFunc(newVal);
+      setTimeout(() => {
+        el.focus();
+        el.setSelectionRange(start - 1, start - 1);
+      }, 0);
+    }
+  }
+
+  const handleDerive = async () => {
+    if (!func.trim()) return;
+    setLoading(true);
+    setError("");
+    setData(null);
+    setVisibleSteps(0);
+
+    try {
+      const res = await fetch("/api/derive", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ func: func.trim() }),
+      });
+      if (!res.ok) throw new Error("Erreur serveur");
+      const json = await res.json();
+      if (json.error) throw new Error(json.error);
+      setData(json);
+    } catch {
+      setError("Erreur lors du calcul. Vérifie ta fonction et réessaie.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const allStepsVisible = data ? visibleSteps >= data.steps.length : false;
+
+  return (
+    <main className="max-w-xl mx-auto px-4 py-8">
+      {/* Title */}
+      <h1 className="text-2xl font-bold text-gray-900 mb-6 text-center">
+        Dérivées — Exercices
+      </h1>
+
+      {/* Input field */}
+      <div className="mb-3">
+        <div className="flex items-center gap-3">
+          <label className="text-lg font-semibold text-gray-700 shrink-0">
+            f(x) =
+          </label>
+          <input
+            ref={inputRef}
+            type="text"
+            value={func}
+            onChange={(e) => setFunc(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") handleDerive();
+            }}
+            placeholder="ex: 3x^2 + 5x - 7"
+            className="w-full border border-gray-300 rounded-lg px-4 py-3 font-mono text-lg focus:outline-none focus:ring-2 focus:ring-violet-500"
+          />
         </div>
-      </main>
-      <footer className="row-start-3 flex gap-6 flex-wrap items-center justify-center">
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="https://nextjs.org/icons/file.svg"
-            alt="File icon"
-            width={16}
-            height={16}
-          />
-          Learn
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="https://nextjs.org/icons/window.svg"
-            alt="Window icon"
-            width={16}
-            height={16}
-          />
-          Examples
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="https://nextjs.org/icons/globe.svg"
-            alt="Globe icon"
-            width={16}
-            height={16}
-          />
-          Go to nextjs.org →
-        </a>
-      </footer>
-    </div>
+      </div>
+
+      {/* Math Keyboard */}
+      <div className="mb-4 space-y-1.5">
+        {KEYBOARD_ROWS.map((row) => (
+          <div key={row.label} className="flex flex-wrap gap-1.5 items-center">
+            <span className="text-[11px] text-gray-400 w-[70px] shrink-0">
+              {row.label}
+            </span>
+            {row.keys.map((k) => (
+              <button
+                key={k.display}
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => insert(k.insert)}
+                className="bg-gray-100 hover:bg-gray-200 active:bg-gray-300 border border-gray-300 rounded px-3 py-1.5 font-mono text-sm cursor-pointer select-none transition-colors"
+              >
+                {k.display}
+              </button>
+            ))}
+            {row === KEYBOARD_ROWS[KEYBOARD_ROWS.length - 1] && (
+              <>
+                <button
+                  type="button"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={handleBackspace}
+                  className="bg-gray-100 hover:bg-red-50 hover:border-red-300 active:bg-red-100 border border-gray-300 rounded px-3 py-1.5 font-mono text-sm cursor-pointer select-none transition-colors"
+                >
+                  ⌫
+                </button>
+                <button
+                  type="button"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => {
+                    setFunc("");
+                    setTimeout(() => inputRef.current?.focus(), 0);
+                  }}
+                  className="bg-gray-100 hover:bg-red-50 hover:border-red-300 active:bg-red-100 border border-gray-300 rounded px-3 py-1.5 font-mono text-sm cursor-pointer select-none transition-colors"
+                >
+                  C
+                </button>
+              </>
+            )}
+          </div>
+        ))}
+      </div>
+
+      {/* Formula preview */}
+      {func.trim() && (
+        <div className="mb-4 px-3 py-2 bg-gray-50 rounded-lg border border-gray-200">
+          <span className="text-xs text-gray-400 mr-2">Aperçu :</span>
+          <span className="font-mono text-lg">{formatFormula(func)}</span>
+        </div>
+      )}
+
+      {/* Derive button */}
+      <button
+        onClick={handleDerive}
+        disabled={loading || !func.trim()}
+        className="w-full bg-violet-600 hover:bg-violet-700 text-white font-semibold py-3 rounded-xl mt-2 mb-6 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+      >
+        {loading ? (
+          <span className="flex items-center justify-center gap-2">
+            <svg className="animate-spin h-5 w-5" viewBox="0 0 24 24">
+              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" />
+              <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+            </svg>
+            Calcul en cours…
+          </span>
+        ) : (
+          "Dériver"
+        )}
+      </button>
+
+      {/* Error */}
+      {error && (
+        <div className="mb-4 p-4 bg-red-50 border border-red-200 text-red-700 rounded-xl text-sm">
+          {error}
+        </div>
+      )}
+
+      {/* Steps */}
+      {data && (
+        <div className="mb-6">
+          <div className="text-sm text-gray-500 font-mono mb-3">
+            {data.func}
+          </div>
+
+          {data.steps.slice(0, visibleSteps).map((step, i) => (
+            <div
+              key={i}
+              className="animate-fade-in bg-white border border-gray-200 rounded-xl p-4 mb-3 shadow-sm"
+            >
+              <div className="flex items-start gap-3">
+                <span className="shrink-0 px-2.5 py-0.5 bg-violet-100 text-violet-700 text-xs font-semibold rounded-full">
+                  {step.rule}
+                </span>
+                <div className="min-w-0">
+                  <div className="font-mono text-sm break-all">{step.formula}</div>
+                  <div className="text-gray-500 text-sm mt-1">{step.explain}</div>
+                </div>
+              </div>
+            </div>
+          ))}
+
+          {!allStepsVisible && (
+            <button
+              onClick={() => setVisibleSteps((v) => v + 1)}
+              className="w-full py-2.5 border-2 border-dashed border-violet-300 text-violet-600 font-medium rounded-xl hover:bg-violet-50 transition-colors"
+            >
+              Étape suivante ({visibleSteps + 1}/{data.steps.length})
+            </button>
+          )}
+
+          {allStepsVisible && (
+            <div className="animate-fade-in bg-green-50 border border-green-300 rounded-xl p-4 mt-3">
+              <div className="text-green-800 font-bold text-lg font-mono">
+                {data.result}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Syntax guide */}
+      <details className="mb-6">
+        <summary className="cursor-pointer text-sm font-medium text-gray-500 hover:text-gray-700">
+          Guide de saisie — exemples cliquables
+        </summary>
+        <div className="mt-2 grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+          {EXAMPLES.map((ex) => (
+            <button
+              key={ex.label}
+              onClick={() => {
+                setFunc(ex.value);
+                inputRef.current?.focus();
+              }}
+              className="text-left px-3 py-2 font-mono text-sm bg-gray-50 border border-gray-200 rounded-lg hover:bg-violet-50 hover:border-violet-300 transition-colors cursor-pointer"
+            >
+              {ex.label}
+            </button>
+          ))}
+        </div>
+      </details>
+
+      {/* Formula reference — collapsible */}
+      <details className="mb-8">
+        <summary className="cursor-pointer text-sm font-medium text-gray-500 hover:text-gray-700">
+          Rappel des formules
+        </summary>
+        <div className="mt-2 grid grid-cols-2 gap-2">
+          {FORMULAS.map((f) => (
+            <div
+              key={f.rule}
+              className="bg-gray-50 rounded-lg p-3 border border-gray-100"
+            >
+              <div className="text-xs font-semibold text-violet-600 mb-1">
+                {f.rule}
+              </div>
+              <div className="font-mono text-sm text-gray-700">{f.formula}</div>
+            </div>
+          ))}
+        </div>
+      </details>
+    </main>
   );
 }
