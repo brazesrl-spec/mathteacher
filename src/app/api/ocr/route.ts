@@ -15,21 +15,20 @@ type ImageMediaType = "image/jpeg" | "image/png" | "image/gif" | "image/webp";
 
 export async function POST(request: NextRequest) {
   try {
-    const formData = await request.formData();
-    const file = formData.get("file") as File | null;
+    const body = await request.json();
+    const { base64, mediaType } = body as {
+      base64: string;
+      mediaType: string;
+    };
 
-    if (!file) {
+    if (!base64 || !mediaType) {
       return NextResponse.json(
-        { error: "Aucun fichier envoyé" },
+        { error: "Données manquantes" },
         { status: 400 }
       );
     }
 
-    const buffer = Buffer.from(await file.arrayBuffer());
-    const base64 = buffer.toString("base64");
-    const mediaType = file.type;
     const isPdf = mediaType === "application/pdf";
-
     const client = new Anthropic();
 
     const content: Anthropic.MessageCreateParams["messages"][0]["content"] = [

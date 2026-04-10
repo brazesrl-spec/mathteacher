@@ -80,6 +80,26 @@ const FORMULAS = [
   { rule: "ln x", formula: "→ 1/x" },
 ];
 
+async function compressImage(file: File): Promise<string> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      const canvas = document.createElement("canvas");
+      const maxWidth = 1200;
+      const scale = Math.min(1, maxWidth / img.width);
+      canvas.width = img.width * scale;
+      canvas.height = img.height * scale;
+      const ctx = canvas.getContext("2d")!;
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      const base64 = canvas.toDataURL("image/jpeg", 0.8);
+      URL.revokeObjectURL(url);
+      resolve(base64.split(",")[1]);
+    };
+    img.src = url;
+  });
+}
+
 function formatFormula(raw: string): string {
   let s = raw;
   s = s.replace(/\*/g, " · ");
@@ -173,23 +193,40 @@ export default function Home() {
     // Reset file input so same file can be re-selected
     e.target.value = "";
 
-    if (file.size > 5 * 1024 * 1024) {
-      setError("Fichier trop volumineux (max 5 MB).");
-      return;
-    }
-
     setOcrLoading(true);
     setError("");
     setOcrFunctions([]);
     setData(null);
 
     try {
-      const formData = new FormData();
-      formData.append("file", file);
+      let base64: string;
+      let mediaType: string;
+
+      if (file.type === "application/pdf") {
+        // PDF: send raw base64, no compression
+        if (file.size > 10 * 1024 * 1024) {
+          setError("PDF trop volumineux (max 10 MB).");
+          setOcrLoading(false);
+          return;
+        }
+        const buffer = await file.arrayBuffer();
+        base64 = btoa(
+          new Uint8Array(buffer).reduce(
+            (data, byte) => data + String.fromCharCode(byte),
+            ""
+          )
+        );
+        mediaType = "application/pdf";
+      } else {
+        // Image: compress to JPEG 1200px max width
+        base64 = await compressImage(file);
+        mediaType = "image/jpeg";
+      }
 
       const res = await fetch("/api/ocr", {
         method: "POST",
-        body: formData,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ base64, mediaType }),
       });
       if (!res.ok) throw new Error("Erreur serveur");
       const json = await res.json();
